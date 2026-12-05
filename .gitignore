@@ -1,0 +1,11 @@
+/build*/
+/dist/
+/.vs/
+/.vscode/
+/config/settings.ini
+/external/
+/my_mini_hifi.txt
+*.zip
+*.user
+*.pdb
+__pycache__/
