@@ -17,7 +17,7 @@ class TiltFilter {
         std::array<Coeff,Sections> coefficients{};
         double trim=1;
     };
-    std::atomic<float>& setting_;
+    std::atomic<double>& setting_;
     Shape shape_;
     Response current_,step_;
     std::array<std::array<double,2>,Sections> state_{};
@@ -86,13 +86,13 @@ class TiltFilter {
         return response;
     }
 public:
-    TiltFilter(std::atomic<float>& setting,double rate):setting_(setting),shape_(Design(rate)),
-        amount_(std::clamp(double(setting.load()),-3.,3.)),smooth_(1-std::exp(-Interval/(rate*.02))) {
+    TiltFilter(std::atomic<double>& setting,double rate):setting_(setting),shape_(Design(rate)),
+        amount_(std::clamp(setting.load(),-3.,3.)),smooth_(1-std::exp(-Interval/(rate*.02))) {
         current_=Configure(shape_,amount_);
     }
-    std::array<float,2> Process(float left,float right) {
+    std::array<double,2> Process(double left,double right) {
         if(remaining_==0) {
-            const double target=std::clamp(double(setting_.load()),-3.,3.);
+            const double target=std::clamp(setting_.load(),-3.,3.);
             amount_+=(target-amount_)*smooth_;
             if(std::abs(target-amount_)<1e-10)amount_=target;
             const auto next=Configure(shape_,amount_);
@@ -116,7 +116,7 @@ public:
             }
         }
         current_.trim+=step_.trim;
-        return {static_cast<float>(out[0]*current_.trim),static_cast<float>(out[1]*current_.trim)};
+        return {out[0]*current_.trim,out[1]*current_.trim};
     }
     static double Magnitude(double rate,double hz,double amount) {
         // The graph evaluates hundreds of points per paint: fit/configure once.

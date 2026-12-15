@@ -19,9 +19,9 @@ void DSPProcessor::Configure(double rate, double low, double high, int bands,int
         high_[c].Configure(rate,high,true,slope);
     }
 }
-std::array<float, 6> DSPProcessor::Process(float l, float r) {
-    const float in[2] = {l,r};
-    std::array<float,6> out{};
+std::array<double, 6> DSPProcessor::Process(double l, double r) {
+    const double in[2] = {l,r};
+    std::array<double,6> out{};
     for (int c=0;c<2;++c) {
         out[c] = low_[c].Process(in[c]);
         if (HasMidOutput(bands_)) out[2+c] = midLowPass_[c].Process(

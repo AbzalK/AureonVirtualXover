@@ -7,7 +7,7 @@
 class LiveDSP {
 public:
     explicit LiveDSP(DSPSettings& settings, double sampleRate);
-    std::array<float, 6> Process(float left, float right);
+    std::array<double, 6> Process(double left, double right);
 private:
     DSPSettings& settings_;
     LiveEQ equalizer_;
@@ -23,9 +23,9 @@ private:
     int activeSlope_=24,pendingSlope_=24;
     int activeLowSlope_=24,pendingLowSlope_=24;
     DSPProcessor active_, pending_;
-    float activeLow_, activeHigh_, pendingLow_, pendingHigh_;
+    double activeLow_, activeHigh_, pendingLow_, pendingHigh_;
     int fadeSamples_, fadePosition_;
-    float smooth_;
-    std::array<float,3> gains_{};
+    double smooth_;
+    std::array<double,3> gains_{};
     void UpdateFilters();
 };

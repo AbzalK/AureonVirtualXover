@@ -3,6 +3,9 @@
 #include "LiveDSP.h"
 #include "OutputRouting.h"
 #include <cmath>
+#include <cstdlib>
+#include <new>
+#include <thread>
 #include <iostream>
 #include <numbers>
 #include <sstream>
@@ -23,8 +26,70 @@ double Response(EQType type, double gain, double hz, double rate = 48000) {
     }
     return 10 * std::log10(outputEnergy / inputEnergy);
 }
+namespace {
+thread_local bool counting = false;
+thread_local size_t allocations = 0;
+}
+void* operator new(size_t n) {
+    if (counting) ++allocations;
+    if (void* p = std::malloc(n ? n : 1)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, size_t) noexcept { std::free(p); }
+
+void TestPrecisionAndUpdates() {
+    DSPSettings s;
+    s.bands = 0;
+    s.spectrum.enabled = true;
+    LiveDSP full(s,48000);
+    constexpr double x = .5 + 0x1p-36;
+    Check(full.Process(x,-x)[0] == x, "Analyzer or bypass rounded to float");
+    ChannelDelay delay(48000,.01);
+    Check(std::abs(delay.Process(x,-x,.01)[0] - .52*x) < 1e-15, "Delay precision");
+
+    EQConfig a,b;
+    a.enabled = b.enabled = true;
+    a.preampDb = -3;
+    b.bands.back().gainDb = 2;
+    s.equalizer.Set(a);
+    std::jthread writer([&] {
+        for (int i=0;i<20000;++i) s.equalizer.Set(i%2 ? b : a);
+    });
+    for (int i=0;i<20000;++i) {
+        const auto snapshot = s.equalizer.AudioSnapshot();
+        Check(snapshot==a || snapshot==b, "Torn EQ snapshot");
+    }
+    writer.join();
+    Check(s.equalizer.AudioSnapshot()==b, "Lost final EQ update");
+
+    auto fir=std::make_shared<Fir::Profile>();
+    fir->rate=48000;
+    for (auto& taps:fir->taps) taps={1,-.5};
+    s.firProfile=fir;
+    s.bands=3;
+    LiveDSP dsp(s,48000);
+    s.equalizer.Set(a);
+    s.frequency=3200;
+    s.delayMs[0]=.07;
+    s.tiltDb=1.2;
+    s.loudness.enabled=true;
+    s.loudness.available=true;
+    s.loudness.volumeDb=-50;
+    s.protection.subsonic=true;
+    s.protection.limiter=true;
+    counting=true;
+    for (int i=0;i<12000;++i) {
+        if (i==6000) s.firEnabled=false;
+        dsp.Process(x,-x);
+    }
+    counting=false;
+    Check(allocations==0, "Allocation in LiveDSP::Process");
+}
+
 int main() {
     try {
+        TestPrecisionAndUpdates();
         Check(AdaptOutputRouting({3, {0, 2, 3}}, 4) == OutputRouting{2, {0, 2, 1}},
             "7.1 to quad conversion failed");
         Check(AdaptOutputRouting({2, {1, 2, 0}}, 4) == OutputRouting{2, {1, 2, 0}},
@@ -33,6 +98,7 @@ int main() {
             "Repair stole an existing route");
         Check(AdaptOutputRouting({3, {0, 0, 1}}, 8) == OutputRouting{3, {0, 2, 1}},
             "Duplicate route was not repaired");
+        TestPrecisionAndUpdates();
         Check(AdaptOutputRouting({3, {0, 2, 3}}, 2) == OutputRouting{3, {0, 2, 3}},
             "Unsupported endpoint changed configuration");
         for (unsigned channels : {4u, 8u})
@@ -88,9 +154,9 @@ int main() {
         }
         ParametricEQ eq;
         EQConfig c; c.preampDb = -12; eq.Configure(48000, c);
-        Check(eq.Process(0.25f, -0.5f) == std::array<float,2>{0.25f, -0.5f}, "Bypass changed input");
+        Check(eq.Process(0.25f, -0.5f) == std::array<double,2>{0.25f, -0.5f}, "Bypass changed input");
         c.enabled = true; eq.Configure(48000, c);
-        Check(std::abs(eq.Process(1, 0)[0] - std::pow(10., -12./20)) < 1e-6, "Preamp incorrect");
+        Check(std::abs(eq.Process(1, 0)[0] - std::pow(10., -12./20)) < 1e-14, "Preamp incorrect");
         for (auto& b : c.bands) b = {true, EQType::Peak, 24000, -18, 30};
         eq.Configure(32000, c);
         for (int i = 0; i < 32000; ++i) {
@@ -99,7 +165,7 @@ int main() {
         }
         EQSettings settings; LiveEQ live(settings, 48000);
         c = EQConfig{}; c.enabled = true; c.preampDb = -6; settings.Set(c);
-        float previous = 1;
+        double previous = 1;
         for (int i = 0; i < 3000; ++i) {
             auto out = live.Process(1, -1);
             Check(std::abs(out[0] - previous) < 0.002 && out[0] == -out[1], "Live EQ transition discontinuity");
@@ -229,12 +295,12 @@ int main() {
         }
         for(int mode:{2,3,TwoAndHalfWay}) for(bool mono:{false,true}) for(bool low:{false,true}) {
             DSPSettings state;state.bands=mode;state.subMono=mono;LiveDSP dsp(state,48000);
-            float previous=0;
+            double previous=0;
             for(int i=0;i<24000;++i) {
                 if(i==8000)(low?state.lowCrossoverSlope:state.crossoverSlope)=48;
                 if(i==16000)(low?state.lowCrossoverSlope:state.crossoverSlope)=12;
                 const auto out=dsp.Process(0.2f,0.2f);
-                for(float sample:out)Check(std::isfinite(sample),"Slope transition is non-finite");
+                for(double sample:out)Check(std::isfinite(sample),"Slope transition is non-finite");
                 Check(std::abs(out[0]-previous)<0.01,"Slope transition discontinuity");previous=out[0];
             }
         }
@@ -261,7 +327,7 @@ int main() {
             state.volumeDb=-100;Check(LoudnessAmount(state)==1,"Loudness exceeds limit");
             state.available=false;Check(LoudnessAmount(state)==0,"Missing endpoint must bypass loudness");
             state.available=true;state.volumeDb=-60;
-            Loudness loudness(state,48000);float previous=0;
+            Loudness loudness(state,48000);double previous=0;
             for(int i=0;i<48000;++i){
                 const auto y=loudness.Process(0.25f,-0.25f);
                 Check(std::isfinite(y[0]) && std::abs(y[0]+y[1])<1e-7,"Loudness stereo/finite failure");
@@ -361,11 +427,11 @@ int main() {
             OutputLimiter limiter(state,rate);
             for(int i=0;i<static_cast<int>(rate);++i) {
                 const float x=i%1000==0?8.f:.1f;
-                std::array<float,6> out{x,-x*.5f,x*.25f,0,0,0};limiter.Process(out);
+                std::array<double,6> out{x,-x*.5f,x*.25f,0,0,0};limiter.Process(out);
                 Check(std::abs(out[0])<=std::pow(10.f,-1.f/20)+1e-6,"Limiter exceeded ceiling");
                 Check(std::abs(out[1]+out[0]*.5f)<1e-6 && std::abs(out[2]-out[0]*.25f)<1e-6,"Limiter changed channel balance");
             }
-            std::array<float,6> quiet{};
+            std::array<double,6> quiet{};
             for(int i=0;i<static_cast<int>(rate);++i){quiet={.1f,0,0,0,0,0};limiter.Process(quiet);}
             Check(std::abs(quiet[0]-.1f)<.0001,"Limiter did not release");
             DSPSettings full;full.bands=0;full.protection.limiter=true;
@@ -390,7 +456,7 @@ int main() {
                     Check(std::abs(20*std::log10(gain))<=std::abs(amount)+.03,"Tilt DC/Nyquist exceeds edge limit");
                 }
                 for(double hz:{100.,1000.,10000.}) {
-                    std::atomic<float> setting{amount};TiltFilter filter(setting,rate);
+                    std::atomic<double> setting{amount};TiltFilter filter(setting,rate);
                     double input=0,output=0;
                     for(int i=0;i<static_cast<int>(rate*.2);++i) {
                         const float x=static_cast<float>(.1*std::sin(2*std::numbers::pi*hz*i/rate));
@@ -401,10 +467,10 @@ int main() {
                     Check(std::abs(std::sqrt(output/input)-TiltFilter::Magnitude(rate,hz,amount))<.001,"Tilt audio and graph disagree");
                 }
             }
-            std::atomic<float> amount{0};TiltFilter filter(amount,rate);float previous=.1f;
+            std::atomic<double> amount{0};TiltFilter filter(amount,rate);double previous=.1f;
             for(int i=0;i<static_cast<int>(rate*.2);++i) {
                 if(i==100)amount=-3;if(i==static_cast<int>(rate*.1))amount=3;
-                const float y=filter.Process(.1f,0)[0];
+                const double y=filter.Process(.1f,0)[0];
                 Check(std::isfinite(y) && std::abs(y-previous)<.002,"Tilt automation discontinuity");previous=y;
             }
         }

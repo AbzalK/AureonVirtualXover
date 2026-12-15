@@ -52,15 +52,15 @@ namespace
 
     struct StereoFrame
     {
-        float left = 0.0f;
-        float right = 0.0f;
+        double left = 0.0;
+        double right = 0.0;
     };
 
     class StereoRingBuffer
     {
     public:
         explicit StereoRingBuffer(size_t capacity) : data_(capacity), capacity_(capacity) {}
-        void Push(float left, float right)
+        void Push(double left, double right)
         {
             if (count_ == capacity_)
             {
@@ -373,7 +373,6 @@ void RunAudioBridge(DSPSettings& settings)
 
     try
     {
-        auto lastReport = std::chrono::steady_clock::now();
         
         settings.running.store(true);
 
@@ -403,7 +402,7 @@ void RunAudioBridge(DSPSettings& settings)
                 if (flags & AUDCLNT_BUFFERFLAGS_SILENT)
                 {
                     for (UINT32 i = 0; i < frames; ++i)
-                        ring.Push(0.0f, 0.0f);
+                        ring.Push(0.0, 0.0);
                 }
                 else
                 {
@@ -413,8 +412,8 @@ void RunAudioBridge(DSPSettings& settings)
                     for (UINT32 i = 0; i < frames; ++i)
                     {
                         ring.Push(
-                            samples[i * 2],
-                            samples[i * 2 + 1]
+                            static_cast<double>(samples[i * 2]),
+                            static_cast<double>(samples[i * 2 + 1])
                         );
                     }
                 }
@@ -479,7 +478,7 @@ void RunAudioBridge(DSPSettings& settings)
                     };
                     const int bands = settings.bands.load();
                     if(bands==0) {
-                        for(UINT32 ch=0;ch<outputChannels;++ch)samples[i*outputChannels+ch]=processed[ch%2];
+                        for(UINT32 ch=0;ch<outputChannels;++ch)samples[i*outputChannels+ch]=static_cast<float>(processed[ch%2]);
                     }
                     for (int band=0; bands!=0 && band<3; ++band) {
                         if (band==1 && !HasMidOutput(bands)) continue;
@@ -487,8 +486,8 @@ void RunAudioBridge(DSPSettings& settings)
                         if(route<0)continue;
                         const int base = outputChannels==4 ? (route==0 ? 0 : 2) :
                             (route==0 ? 0 : route==1 ? 4 : route==2 ? 6 : 2);
-                        samples[i*outputChannels+base] = processed[band*2];
-                        samples[i*outputChannels+base+1] = processed[band*2+1];
+                        samples[i*outputChannels+base] = static_cast<float>(processed[band*2]);
+                        samples[i*outputChannels+base+1] = static_cast<float>(processed[band*2+1]);
                     }
                 }
 
@@ -498,19 +497,7 @@ void RunAudioBridge(DSPSettings& settings)
                 );
             }
 
-            auto now = std::chrono::steady_clock::now();
-
-            if (now - lastReport >= std::chrono::seconds(1))
-            {
-                std::cout
-                    << "\rBuffered: "
-                    << ring.Size()
-                    << " frames     "
-                    << std::flush;
-
-                lastReport = now;
-            }
-
+            settings.bufferedFrames.store(static_cast<unsigned>(ring.Size()), std::memory_order_relaxed);
             Sleep(5);
         }
     }
@@ -533,8 +520,14 @@ void RunAudioBridge()
 
     std::thread escapeWatcher([&settings]()
     {
+        auto lastReport = std::chrono::steady_clock::now();
         while (!settings.stopRequested.load())
         {
+            if (settings.running.load() && std::chrono::steady_clock::now() - lastReport >= std::chrono::seconds(1)) {
+                std::cout << "\rBuffered: " << settings.bufferedFrames.load(std::memory_order_relaxed)
+                          << " frames     " << std::flush;
+                lastReport = std::chrono::steady_clock::now();
+            }
             if (GetAsyncKeyState(VK_ESCAPE) & 0x8000)
             {
                 settings.stopRequested.store(true);

@@ -185,16 +185,16 @@ Convolver::Convolver(std::shared_ptr<const Profile> profile,unsigned rate,bool e
         }
     }
 }
-std::array<float,2> Convolver::Process(float left,float right,bool enabled) {
+std::array<double,2> Convolver::Process(double left,double right,bool enabled) {
     if(!partitions_)return {left,right};
-    std::array<float,2> output{};const float input[]={left,right};
+    std::array<double,2> output{};const double input[]={left,right};
     wet_=enabled?std::min(1.0,wet_+fadeStep_):std::max(0.0,wet_-fadeStep_);
     for(size_t c=0;c<2;++c) {
         auto& ch=channels_[c];
-        const float dry=dryDelay_[c][dryPosition_[c]];
+        const double dry=dryDelay_[c][dryPosition_[c]];
         dryDelay_[c][dryPosition_[c]]=input[c];
         dryPosition_[c]=(dryPosition_[c]+1)%dryDelay_[c].size();
-        output[c]=static_cast<float>(dry*(1-wet_)+ch.output[position_]*wet_);
+        output[c]=dry*(1-wet_)+ch.output[position_]*wet_;
         ch.input[position_]=input[c];
     }
     if(++position_==Block) {

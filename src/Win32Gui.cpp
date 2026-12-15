@@ -452,19 +452,19 @@ namespace
         s.settings.subMono=ReadInt(s.configPath,L"Crossover",L"SubMono",0)!=0;
         const int savedBands=ReadInt(s.configPath,L"Crossover",L"Bands",2);
         s.settings.bands.store(savedBands==TwoAndHalfWay?TwoAndHalfWay:savedBands==0?0:savedBands==3?3:2);
-        s.settings.lowFrequency.store(static_cast<float>(std::clamp(ReadInt(s.configPath, L"Crossover", L"LowFrequency", 350), 80, 1000)));
+        s.settings.lowFrequency.store(static_cast<double>(std::clamp(ReadInt(s.configPath, L"Crossover", L"LowFrequency", 350), 80, 1000)));
         s.settings.highRoute.store(std::clamp(ReadInt(s.configPath, L"Crossover", L"HighRoute", 1), -1, 3));
         s.settings.midRoute.store(std::clamp(ReadInt(s.configPath, L"Crossover", L"MidRoute", 2), -1, 3));
         s.settings.lowRoute.store(std::clamp(ReadInt(s.configPath, L"Crossover", L"LowRoute", 0), -1, 3));
-        s.settings.midGainDb.store(static_cast<float>(std::clamp(ReadInt(s.configPath, L"Crossover", L"MidGainDb", 0), -12, 0)));
+        s.settings.midGainDb.store(static_cast<double>(std::clamp(ReadInt(s.configPath, L"Crossover", L"MidGainDb", 0), -12, 0)));
         s.settings.midMute.store(ReadInt(s.configPath, L"Crossover", L"MidMute", 0) != 0);
-        s.settings.frequency.store(static_cast<float>(std::clamp(ReadInt(s.configPath, L"Crossover", L"Frequency", 2500), 500, 8000)));
-        s.settings.lowGainDb.store(static_cast<float>(std::clamp(ReadInt(s.configPath, L"Crossover", L"LowGainDb", 0), -12, 0)));
-        s.settings.highGainDb.store(static_cast<float>(std::clamp(ReadInt(s.configPath, L"Crossover", L"HighGainDb", 0), -12, 0)));
+        s.settings.frequency.store(static_cast<double>(std::clamp(ReadInt(s.configPath, L"Crossover", L"Frequency", 2500), 500, 8000)));
+        s.settings.lowGainDb.store(static_cast<double>(std::clamp(ReadInt(s.configPath, L"Crossover", L"LowGainDb", 0), -12, 0)));
+        s.settings.highGainDb.store(static_cast<double>(std::clamp(ReadInt(s.configPath, L"Crossover", L"HighGainDb", 0), -12, 0)));
         s.settings.lowMute.store(ReadInt(s.configPath, L"Crossover", L"LowMute", 0) != 0);
         s.settings.highMute.store(ReadInt(s.configPath, L"Crossover", L"HighMute", 0) != 0);
         s.settings.autoStart.store(ReadInt(s.configPath, L"Startup", L"AutoStartDSP", 1) != 0);
-        s.settings.tiltDb=std::clamp(ReadInt(s.configPath,L"Tilt",L"GainDb10",0),-30,30)/10.f;
+        s.settings.tiltDb=std::clamp(ReadInt(s.configPath,L"Tilt",L"GainDb10",0),-30,30)/10.0;
         s.firPath=ReadIni(s.configPath,L"FIR",L"Path");
         s.firMode=ReadInt(s.configPath,L"FIR",L"Measurement",0)==1?Fir::Mode::Measurement:Fir::Mode::Correction;
         s.settings.firEnabled=ReadInt(s.configPath,L"FIR",L"Enabled",1)!=0;
@@ -477,18 +477,18 @@ namespace
             }
         }
         s.settings.protection.subsonic=ReadInt(s.configPath,L"Protection",L"Subsonic",0)!=0;
-        s.settings.protection.cutoff=static_cast<float>(std::clamp(ReadInt(s.configPath,L"Protection",L"CutoffHz",20),10,50));
+        s.settings.protection.cutoff=static_cast<double>(std::clamp(ReadInt(s.configPath,L"Protection",L"CutoffHz",20),10,50));
         s.settings.protection.limiter=ReadInt(s.configPath,L"Protection",L"Limiter",0)!=0;
-        s.settings.protection.ceilingDb=std::clamp(ReadInt(s.configPath,L"Protection",L"CeilingDb10",-10),-120,0)/10.f;
+        s.settings.protection.ceilingDb=std::clamp(ReadInt(s.configPath,L"Protection",L"CeilingDb10",-10),-120,0)/10.0;
         s.settings.loudness.enabled=ReadInt(s.configPath,L"Loudness",L"Enabled",0)!=0;
-        s.settings.loudness.strength=std::clamp(ReadInt(s.configPath,L"Loudness",L"Strength",50),0,100)/100.f;
-        s.settings.loudness.referenceDb=std::clamp(ReadInt(s.configPath,L"Loudness",L"ReferenceDb10",-200),-1200,240)/10.f;
+        s.settings.loudness.strength=std::clamp(ReadInt(s.configPath,L"Loudness",L"Strength",50),0,100)/100.0;
+        s.settings.loudness.referenceDb=std::clamp(ReadInt(s.configPath,L"Loudness",L"ReferenceDb10",-200),-1200,240)/10.0;
         const wchar_t* delayKeys[]={L"LowMm",L"MidMm",L"HighMm"};
         const wchar_t* legacyKeys[]={L"Low100",L"Mid100",L"High100"};
         for(int band=0;band<3;++band) {
             const int legacy=-static_cast<int>(std::round(std::clamp(ReadInt(s.configPath,L"Delay",legacyKeys[band],0),0,1000)*3.43));
             const int mm=std::clamp(ReadInt(s.configPath,L"Delay",delayKeys[band],legacy),-50,0);
-            s.settings.delayMs[band]=-mm/343.f;
+            s.settings.delayMs[band]=-mm/343.0;
         }
         LoadEqualizerSettings(s.settings.equalizer, s.configPath);
     }
@@ -535,28 +535,28 @@ namespace
         swprintf_s(text, L"%d dB", high);
         SetWindowTextW(s.highValue, text);
 
-        s.settings.frequency.store(static_cast<float>(freq));
+        s.settings.frequency.store(static_cast<double>(freq));
         if (s.lowFreqSlider) {
             const int lowFreq = static_cast<int>(SendMessageW(s.lowFreqSlider, TBM_GETPOS, 0, 0));
             swprintf_s(text, L"%d Hz", lowFreq);
             SetWindowTextW(s.lowFreqValue, text);
             const int safeLow = (HasMidOutput(s.settings.bands.load())) ? std::min(lowFreq, std::max(80, freq-50)) : lowFreq;
             if (safeLow != lowFreq) SendMessageW(s.lowFreqSlider, TBM_SETPOS, TRUE, safeLow);
-            s.settings.lowFrequency.store(static_cast<float>(safeLow));
+            s.settings.lowFrequency.store(static_cast<double>(safeLow));
         }
         if (s.midSlider) {
             const int mid = static_cast<int>(SendMessageW(s.midSlider, TBM_GETPOS, 0, 0));
             swprintf_s(text, L"%d dB", mid);
             SetWindowTextW(s.midValue, text);
-            s.settings.midGainDb.store(static_cast<float>(mid));
+            s.settings.midGainDb.store(static_cast<double>(mid));
         }
 
         s.settings.lowGainDb.store(
-            static_cast<float>(low)
+            static_cast<double>(low)
         );
 
         s.settings.highGainDb.store(
-            static_cast<float>(high)
+            static_cast<double>(high)
         );
         SaveSettings(s);
     }
@@ -1293,23 +1293,23 @@ namespace
 
         case WM_HSCROLL:
             if(s)for(int band=0;band<3;++band)if(reinterpret_cast<HWND>(lp)==s->delaySliders[band]) {
-                s->settings.delayMs[band]=-static_cast<float>(SendMessageW(s->delaySliders[band],TBM_GETPOS,0,0))/343;
+                s->settings.delayMs[band]=-static_cast<double>(SendMessageW(s->delaySliders[band],TBM_GETPOS,0,0))/343;
                 UpdateDelayLabels(*s);SaveSettings(*s);return 0;
             }
             if(s && reinterpret_cast<HWND>(lp)==s->tiltSlider) {
-                s->settings.tiltDb=(static_cast<int>(SendMessageW(s->tiltSlider,TBM_GETPOS,0,0))-30)/10.f;
+                s->settings.tiltDb=(static_cast<int>(SendMessageW(s->tiltSlider,TBM_GETPOS,0,0))-30)/10.0;
                 wchar_t text[32]{};swprintf_s(text,L"%+.1f dB",s->settings.tiltDb.load());SetWindowTextW(s->tiltLabel,text);
                 SaveSettings(*s);InvalidateRect(s->equalizerPanel,nullptr,FALSE);return 0;
             }
             if(s && (reinterpret_cast<HWND>(lp)==s->subSlider || reinterpret_cast<HWND>(lp)==s->limitSlider)) {
                 const HWND slider=reinterpret_cast<HWND>(lp);
                 const int value=static_cast<int>(SendMessageW(slider,TBM_GETPOS,0,0));
-                if(slider==s->subSlider)s->settings.protection.cutoff=static_cast<float>(value);
-                else s->settings.protection.ceilingDb=(value-120)/10.f;
+                if(slider==s->subSlider)s->settings.protection.cutoff=static_cast<double>(value);
+                else s->settings.protection.ceilingDb=(value-120)/10.0;
                 UpdateProtectionUi(*s);SaveSettings(*s);return 0;
             }
             if(s && reinterpret_cast<HWND>(lp)==s->loudnessStrength) {
-                s->settings.loudness.strength=static_cast<float>(SendMessageW(s->loudnessStrength,TBM_GETPOS,0,0))/100;
+                s->settings.loudness.strength=static_cast<double>(SendMessageW(s->loudnessStrength,TBM_GETPOS,0,0))/100;
                 UpdateLoudnessVolume(*s);SaveSettings(*s);return 0;
             }
             if(s && (reinterpret_cast<HWND>(lp)==s->slopeSlider || reinterpret_cast<HWND>(lp)==s->lowSlopeSlider)) {

@@ -1,6 +1,7 @@
 #pragma once
 #include "Biquad.h"
 #include <array>
+#include <atomic>
 #include <istream>
 #include <mutex>
 #include <string>
@@ -28,26 +29,31 @@ class EQSettings {
 public:
     EQConfig Get() const;
     void Set(const EQConfig& config);
-    bool TryGet(EQConfig& config) const;
+    // Single audio reader. Each side owns a slot and exchanges it with the middle slot.
+    EQConfig AudioSnapshot() noexcept;
 private:
     mutable std::mutex mutex_;
+    static constexpr unsigned Updated = 4;
+    std::array<EQConfig,3> slots_{};
+    unsigned writer_ = 0, reader_ = 1;
+    std::atomic<unsigned> middle_{2};
     EQConfig config_;
 };
 
 class ParametricEQ {
 public:
     void Configure(double sampleRate, const EQConfig& config);
-    std::array<float, 2> Process(float left, float right);
+    std::array<double, 2> Process(double left, double right);
 private:
     EQConfig config_;
-    float preamp_ = 1.0f;
+    double preamp_ = 1.0;
     std::array<std::array<Biquad, 10>, 2> filters_;
 };
 
 class LiveEQ {
 public:
     LiveEQ(EQSettings& settings, double sampleRate);
-    std::array<float, 2> Process(float left, float right);
+    std::array<double, 2> Process(double left, double right);
 private:
     EQSettings& settings_;
     double rate_;

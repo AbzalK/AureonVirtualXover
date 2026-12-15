@@ -26,13 +26,13 @@ void Write(const std::filesystem::path& path,const std::vector<float>& data,unsi
 int main() {
     const auto path=std::filesystem::current_path()/"fir-test-impulse.wav";
     try {
-        Fir::Convolver bypass(nullptr,48000);Check(bypass.Process(.2f,-.4f)==std::array<float,2>{.2f,-.4f},"Bypass changed audio");
+        Fir::Convolver bypass(nullptr,48000);Check(bypass.Process(.2f,-.4f)==std::array<double,2>{.2f,-.4f},"Bypass changed audio");
         auto p=std::make_shared<Fir::Profile>();p->rate=48000;
         std::mt19937 rng(42);std::uniform_real_distribution<double> random(-.1,.1);
         for(auto& taps:p->taps){taps.resize(1301);for(auto& x:taps)x=random(rng);}
         Fir::Convolver convolver(p,48000);
-        std::array<std::vector<float>,2> input;
-        for(auto& channel:input){channel.resize(6200);for(size_t i=0;i<4000;++i)channel[i]=static_cast<float>(random(rng));}
+        std::array<std::vector<double>,2> input;
+        for(auto& channel:input){channel.resize(6200);for(size_t i=0;i<4000;++i)channel[i]=random(rng);}
         for(size_t n=0;n<input[0].size();++n) {
             const auto actual=convolver.Process(input[0][n],input[1][n]);
             for(size_t c=0;c<2;++c) {
@@ -41,7 +41,7 @@ int main() {
                     const size_t t=n-Fir::Convolver::Block;
                     for(size_t k=0;k<p->taps[c].size() && k<=t;++k)expected+=p->taps[c][k]*input[c][t-k];
                 }
-                Check(std::abs(actual[c]-expected)<1e-6,"Partitioned convolution differs from direct reference");
+                Check(std::abs(actual[c]-expected)<1e-12,"Partitioned convolution differs from direct reference");
             }
         }
         Reject([&]{Fir::Convolver mismatch(p,192000);});
@@ -50,14 +50,14 @@ int main() {
         identity->taps[0].resize(901);identity->taps[0][900]=1;
         identity->taps[1].resize(901);identity->taps[1][700]=1;
         Fir::Convolver switching(identity,48000,false);
-        std::vector<float> signal(9000);
+        std::vector<double> signal(9000);
         for(size_t i=0;i<signal.size();++i) {
-            signal[i]=static_cast<float>(random(rng));
+            signal[i]=random(rng);
             const auto actual=switching.Process(signal[i],-signal[i],(i/317)%2!=0);
             const size_t delays[]={Fir::Convolver::Block+900,Fir::Convolver::Block+700};
             for(size_t c=0;c<2;++c) {
-                const float expected=i>=delays[c]?signal[i-delays[c]]*(c?-1.f:1.f):0;
-                Check(std::abs(actual[c]-expected)<1e-6,"Toggle changed aligned identity audio");
+                const double expected=i>=delays[c]?signal[i-delays[c]]*(c?-1.f:1.f):0;
+                Check(std::abs(actual[c]-expected)<1e-12,"Toggle changed aligned identity audio");
             }
         }
         // Keep a filtered reference running: re-enable must use its warm history.
@@ -71,7 +71,7 @@ int main() {
             for(size_t c=0;c<2;++c) {
                 const size_t delay=Fir::Convolver::Block+p->ImpulseDelay(c);
                 const double dry=i>=delay?input[c][i-delay]:0;
-                Check(std::abs(actual[c]-(dry*(1-mix)+wet[c]*mix))<1e-6,"Toggle fade or warm history incorrect");
+                Check(std::abs(actual[c]-(dry*(1-mix)+wet[c]*mix))<1e-12,"Toggle fade or warm history incorrect");
             }
         }
         for(unsigned bits:{16u,24u,32u}) {

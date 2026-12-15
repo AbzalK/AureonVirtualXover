@@ -103,10 +103,10 @@ void Biquad::SetEqualizer(double rate, double frequency, double gainDb, double q
     }
 }
 
-float Biquad::Process(float input)
+double Biquad::Process(double input)
 {
     // Transposed Direct Form II.
-    const double x = static_cast<double>(input);
+    const double x = input;
 
     const double output = b0_ * x + z1_;
 
@@ -120,7 +120,7 @@ float Biquad::Process(float input)
     if (std::abs(z2_) < 1e-30)
         z2_ = 0.0;
 
-    return static_cast<float>(output);
+    return output;
 }
 
 void Biquad::Reset()

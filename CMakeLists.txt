@@ -94,3 +94,9 @@ if(BUILD_TESTING)
 endif()
 
 set_target_properties(UniversalAudioDSP PROPERTIES OUTPUT_NAME "AureonVirtualXover")
+
+if(BUILD_TESTING)
+    add_executable(DspBenchmark EXCLUDE_FROM_ALL tests/DspBenchmark.cpp src/ParametricEQ.cpp
+        src/Biquad.cpp src/DSPProcessor.cpp src/LiveDSP.cpp src/SpectrumAnalyzer.cpp src/FirConvolver.cpp)
+    target_include_directories(DspBenchmark PRIVATE src)
+endif()

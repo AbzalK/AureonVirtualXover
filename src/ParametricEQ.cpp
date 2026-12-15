@@ -96,27 +96,30 @@ EQConfig EQSettings::Get() const { std::lock_guard lock(mutex_); return config_;
 void EQSettings::Set(const EQConfig& c) {
     std::string error;
     if (!ValidateEQ(c, error)) throw std::invalid_argument(error);
-    std::lock_guard lock(mutex_); config_ = c;
+    std::lock_guard lock(mutex_); // Control threads only.
+    config_ = c;
+    slots_[writer_] = c;
+    writer_ = middle_.exchange(writer_ | Updated, std::memory_order_acq_rel) & ~Updated;
 }
-bool EQSettings::TryGet(EQConfig& c) const {
-    std::unique_lock lock(mutex_, std::try_to_lock);
-    if (!lock.owns_lock()) return false;
-    c = config_; return true;
+EQConfig EQSettings::AudioSnapshot() noexcept {
+    if (middle_.load(std::memory_order_relaxed) & Updated)
+        reader_ = middle_.exchange(reader_, std::memory_order_acq_rel) & ~Updated;
+    return slots_[reader_];
 }
 void ParametricEQ::Configure(double rate, const EQConfig& c) {
     std::string error;
     if (!std::isfinite(rate) || rate < 1000 || !ValidateEQ(c, error))
         throw std::invalid_argument("Invalid EQ configuration: " + error);
     config_ = c;
-    preamp_ = static_cast<float>(std::pow(10.0, c.preampDb / 20.0));
+    preamp_ = std::pow(10.0, c.preampDb / 20.0);
     for (auto& channel : filters_)
         for (size_t i = 0; i < channel.size(); ++i) {
             const auto& b = c.bands[i];
             channel[i].SetEqualizer(rate, b.frequency, b.gainDb, b.q, static_cast<int>(b.type));
         }
 }
-std::array<float, 2> ParametricEQ::Process(float l, float r) {
-    std::array<float, 2> out{l, r};
+std::array<double, 2> ParametricEQ::Process(double l, double r) {
+    std::array<double, 2> out{l, r};
     if (!config_.enabled) return out;
     for (size_t c = 0; c < 2; ++c) {
         out[c] *= preamp_;
@@ -125,22 +128,21 @@ std::array<float, 2> ParametricEQ::Process(float l, float r) {
     }
     return out;
 }
-LiveEQ::LiveEQ(EQSettings& settings, double rate) : settings_(settings), rate_(rate), target_(settings.Get()),
+LiveEQ::LiveEQ(EQSettings& settings, double rate) : settings_(settings), rate_(rate), target_(settings.AudioSnapshot()),
     fadeLength_(std::max(1, static_cast<int>(rate * 0.02))), fadePosition_(fadeLength_) {
     active_.Configure(rate, target_);
 }
-std::array<float, 2> LiveEQ::Process(float l, float r) {
+std::array<double, 2> LiveEQ::Process(double l, double r) {
     if (++poll_ >= 128) {
         poll_ = 0;
-        EQConfig next;
-        if (fadePosition_ >= fadeLength_ && settings_.TryGet(next) && next != target_) {
+        if (const auto next = settings_.AudioSnapshot(); fadePosition_ >= fadeLength_ && next != target_) {
             target_ = next; pending_.Configure(rate_, next); fadePosition_ = 0;
         }
     }
     auto out = active_.Process(l, r);
     if (fadePosition_ < fadeLength_) {
         const auto next = pending_.Process(l, r);
-        const float t = static_cast<float>(++fadePosition_) / fadeLength_;
+        const double t = static_cast<double>(++fadePosition_) / fadeLength_;
         for (size_t c = 0; c < 2; ++c) out[c] = out[c] * (1 - t) + next[c] * t;
         if (fadePosition_ == fadeLength_) std::swap(active_, pending_);
     }

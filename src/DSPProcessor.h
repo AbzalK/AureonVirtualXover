@@ -9,13 +9,13 @@ public:
     void Configure(double sampleRate, double lowFrequency, double highFrequency, int bands, int slope = 24, int lowSlope = 0);
     std::array<double,3> Magnitudes(double rate, double frequency) const;
     // LOW L/R, MID L/R, HIGH L/R
-    std::array<float, 6> Process(float left, float right);
+    std::array<double, 6> Process(double left, double right);
 private:
     struct Chain {
         std::array<Biquad,4> filters;
         int count=2;
         void Configure(double rate,double cutoff,bool high,int slope);
-        float Process(float x) { for(int i=0;i<count;++i)x=filters[i].Process(x);return x; }
+        double Process(double x) { for(int i=0;i<count;++i)x=filters[i].Process(x);return x; }
         double Magnitude(double rate,double hz) const {
             double value=1;for(int i=0;i<count;++i)value*=filters[i].Magnitude(rate,hz);return value;
         }

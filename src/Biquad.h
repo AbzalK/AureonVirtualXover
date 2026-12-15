@@ -8,7 +8,7 @@ public:
     // type: 0 peaking, 1 low shelf, 2 high shelf; shelf Q follows AutoEQ.
     void SetEqualizer(double sampleRate, double frequency, double gainDb, double q, int type);
 
-    float Process(float input);
+    double Process(double input);
     void Reset();
     double Magnitude(double sampleRate, double frequency) const;
 

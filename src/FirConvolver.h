@@ -22,7 +22,7 @@ class Convolver {
 public:
     static constexpr size_t Block = 512;
     explicit Convolver(std::shared_ptr<const Profile> profile, unsigned rate, bool enabled=true);
-    std::array<float,2> Process(float left, float right, bool enabled=true);
+    std::array<double,2> Process(double left, double right, bool enabled=true);
 private:
     using Complex = std::complex<double>;
     struct Channel {
@@ -32,7 +32,7 @@ private:
     };
     std::array<Channel,2> channels_;
     size_t position_=0, head_=0, partitions_=0;
-    std::array<std::vector<float>,2> dryDelay_;
+    std::array<std::vector<double>,2> dryDelay_;
     std::array<size_t,2> dryPosition_{};
     double wet_=1, fadeStep_=1;
 };
