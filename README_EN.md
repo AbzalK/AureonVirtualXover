@@ -2,7 +2,7 @@
 
 [Русский](README.md) · **English**
 
-Version **0.4.0** | Windows x64 | [MIT License](LICENSE) | [Release notes in Russian](RELEASE_NOTES.md)
+Version **0.4.1** | Windows x64 | [MIT License](LICENSE) | [Release notes in Russian](RELEASE_NOTES.md)
 
 Aureon Virtual Xover is a real-time audio processor for Windows. It applies parametric EQ to a stereo input, splits the signal into frequency bands, and routes each band to separate outputs on a multichannel audio interface. It uses WASAPI shared mode.
 

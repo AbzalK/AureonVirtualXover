@@ -16,7 +16,7 @@ try {
     $binary = Join-Path $stage "AureonVirtualXover-$version-windows-x64"
     $source = Join-Path $stage "AureonVirtualXover-$version-source"
     New-Item -ItemType Directory -Force $binary, $source | Out-Null
-    $documentation = @('README.md','RELEASE_NOTES.md','LICENSE','THIRD_PARTY_NOTICES.md','README_EQ_RU.md','LOUDNESS_RU.md','PROTECTION_RU.md','docs')
+    $documentation = @('README.md','README_EN.md','RELEASE_NOTES.md','LICENSE','THIRD_PARTY_NOTICES.md','README_EQ_RU.md','LOUDNESS_RU.md','PROTECTION_RU.md','docs')
     foreach ($item in $documentation) {
         Copy-Item -LiteralPath (Join-Path $root $item) -Destination $binary -Recurse
         Copy-Item -LiteralPath (Join-Path $root $item) -Destination $source -Recurse
