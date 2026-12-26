@@ -150,6 +150,7 @@ namespace
         HWND lowValue = nullptr;
         HWND highValue = nullptr;
         HWND status = nullptr;
+        HWND versionLabel = nullptr;
         HWND equalizerPanel = nullptr;
         struct Placement { HWND control; int x, y, width, height; };
         std::vector<Placement> placements;
@@ -332,8 +333,10 @@ namespace
         for (const auto& item:s.placements) {
             MoveWindow(item.control,static_cast<int>(item.x*sx),static_cast<int>((item.y>=521?item.y-30:item.y)*sy),
                 static_cast<int>(item.width*sx),static_cast<int>(item.height*sy),TRUE);
-            if(reinterpret_cast<HFONT>(SendMessageW(item.control,WM_GETFONT,0,0))!=font)
-                SendMessageW(item.control,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
+            const HFONT itemFont = item.control == s.versionLabel
+                ? Studio::Font(std::max(10,static_cast<int>(11*std::min(sx,sy)))) : font;
+            if(reinterpret_cast<HFONT>(SendMessageW(item.control,WM_GETFONT,0,0))!=itemFont)
+                SendMessageW(item.control,WM_SETFONT,reinterpret_cast<WPARAM>(itemFont),TRUE);
         }
         // The decorative cards and controls are siblings. Keep the opaque
         // cards behind the sliders, checkboxes and routing combos they frame.
@@ -1149,6 +1152,8 @@ namespace
             AddControl(hwnd, L"BUTTON", L"Refresh formats", BS_PUSHBUTTON, 1024, 680, 140, 26, ID_FORMAT_REFRESH);
             HWND signature=AddControl(hwnd,L"STATIC",L"Aureon Virtual Xover",SS_OWNERDRAW,750,785,414,34);
             SetPropW(signature,L"StudioSignature",reinterpret_cast<HANDLE>(1));
+            s->versionLabel=AddControl(hwnd,L"STATIC",AUREON_VERSION,SS_RIGHT|SS_CENTERIMAGE,1044,831,120,20);
+            SetWindowLongPtrW(s->versionLabel,GWL_STYLE,GetWindowLongPtrW(s->versionLabel,GWL_STYLE)&~WS_TABSTOP);
             RefreshDevices(*s);
             s->equalizerPanel = CreateEqualizerPanel(hwnd, s->settings, s->configPath);
             if (!s->equalizerPanel) return -1;
@@ -1587,6 +1592,11 @@ namespace
             FillRect(reinterpret_cast<HDC>(wp),&client,Studio::BackgroundBrush());return 1;
         }
         case WM_CTLCOLORSTATIC:
+            if (s && reinterpret_cast<HWND>(lp) == s->versionLabel) {
+                const auto brush=Studio::Color(wp);
+                SetTextColor(reinterpret_cast<HDC>(wp),Studio::Muted);
+                return brush;
+            }
             if (s && reinterpret_cast<HWND>(lp) == s->status) {
                 const HDC dc = reinterpret_cast<HDC>(wp);
                 COLORREF color = Studio::ThemeColor(RGB(255,106,119),RGB(175,36,54));

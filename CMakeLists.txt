@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(UniversalAudioDSP
-    VERSION 0.4.1
+    VERSION 0.4.2
     LANGUAGES CXX RC
 )
 
@@ -41,6 +41,8 @@ target_sources(UniversalAudioDSP PRIVATE
     src/Win32Gui.h
     src/Win32Gui.cpp
 )
+
+target_compile_definitions(UniversalAudioDSP PRIVATE AUREON_VERSION=L"v${PROJECT_VERSION}")
 
 target_link_libraries(UniversalAudioDSP PRIVATE
     comctl32
