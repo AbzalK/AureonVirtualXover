@@ -65,6 +65,8 @@ struct Panel {
     ULONGLONG lastSpectrum=0, lastTick=0;
     double rate = 48000;
     int selected = 0;
+    bool showTrace = false;
+    void SelectBand(int band) { selected=band; showTrace=true; }
     bool dragging = false, filling = false, dirty = false, owned = false;
     EQConfig displayed;
     bool haveDisplayed = false;
@@ -272,7 +274,7 @@ LRESULT CALLBACK NumericEditProc(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DW
         if(id!=Preamp) {
             const int band=(id-1000)/10,field=(id-1000)%10;
             if(band<0 || band>=10)return DefSubclassProc(h,msg,wp,lp);
-            auto& b=config.bands[band];p.selected=band;
+            auto& b=config.bands[band];p.SelectBand(band);
             if(field==2){value=&b.frequency;step=1;minimum=10;maximum=24000;}
             else if(field==3){value=&b.gainDb;minimum=-18;maximum=18;}
             else if(field==4){value=&b.q;step=0.01;minimum=0.1;maximum=30;}
@@ -348,7 +350,7 @@ void BeginQDrag(Panel& p,HWND capture,int band) {
     }
     if(!p.qPopup)return;
     POINT mouse{};GetCursorPos(&mouse);
-    p.selected=band;p.qDragBand=band;p.qStartX=mouse.x;p.qCapture=capture;
+    p.SelectBand(band);p.qDragBand=band;p.qStartX=mouse.x;p.qCapture=capture;
     p.qStartPosition=QPosition(p.settings.Get().bands[band].q);
     MONITORINFO monitor{sizeof(monitor)};
     GetMonitorInfoW(MonitorFromPoint(mouse,MONITOR_DEFAULTTONEAREST),&monitor);
@@ -439,6 +441,8 @@ void UpdateSpectrum(Panel& p) {
         InvalidateRect(p.window,&dirty,FALSE);
     }
 }
+int CardLeft(int w,int i) { return 12+(w-24)*i/10; }
+
 void Layout(Panel& p) {
     RECT rect{};GetClientRect(p.window,&rect); const int w=rect.right;
     const float scale=VerticalScale(p.window);
@@ -453,7 +457,7 @@ void Layout(Panel& p) {
     move(p.import,w-444,8,122,28); move(p.exportButton,w-312,8,112,28);
     move(p.reset,w-190,8,76,28); move(p.apply,w-104,8,86,28);
     for(int i=0;i<10;++i) {
-        const int left=12+(w-24)*i/10, right=12+(w-24)*(i+1)/10;
+        const int left=CardLeft(w,i), right=CardLeft(w,i+1);
         const int width=right-left-8; const auto& r=p.rows[i];
         move(r.enabled,left+width-26,294,26,27); move(r.type,left+4,320,width-8,26);
         move(r.hz,left+18,297,width-46,22);
@@ -464,6 +468,29 @@ void Layout(Panel& p) {
     }
     InvalidateRect(p.window,nullptr,FALSE);
 }
+void PaintTrace(Graphics& g,int w,int band,const RectF& graph,REAL x,REAL y) {
+    const REAL anchor=(CardLeft(w,band)+CardLeft(w,band+1)-9)*0.5f;
+    const REAL sign=x<anchor?-1.f:1.f;
+    // Approach low nodes from the side to keep long horizontal runs off the tick labels.
+    const bool side=y+10.f>graph.GetBottom()-10.f && std::abs(x-anchor)>24.f;
+    const REAL target=side?x-sign*10.f:x;
+    // Work in device pixels so vertical resizing preserves the 45-degree bends and pen width.
+    PointF endpoints[]={{anchor,291.f},{target,side?y:y+10.f},{x,graph.GetBottom()-10.f}};
+    g.TransformPoints(CoordinateSpaceDevice,CoordinateSpaceWorld,endpoints,3);
+    const REAL start=endpoints[0].Y, end=endpoints[1].Y;
+    const REAL lane=side?end:std::max(end,endpoints[2].Y);
+    const REAL dx=target-anchor;
+    const REAL bend=std::min({std::abs(dx)*0.5f,12.f,(start-lane)*0.5f});
+    const REAL last=std::min(bend,lane-end);
+    const PointF path[]={{anchor,start},{anchor,lane+bend},{anchor+sign*bend,lane},
+                         {target-sign*last,lane},{target,lane-last},{target,end}};
+    const auto state=g.Save();
+    g.ResetTransform();
+    Pen trace(BandColor(band),2.f);
+    g.DrawLines(&trace,path,6);
+    g.Restore(state);
+}
+
 void Paint(Panel& p,HDC dc,int w,int h) {
     Bitmap bitmap(w,h,PixelFormat32bppPARGB); Graphics g(&bitmap);
     g.SetSmoothingMode(SmoothingModeAntiAlias); g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
@@ -483,16 +510,14 @@ void Paint(Panel& p,HDC dc,int w,int h) {
         const REAL y=Y(r,db);g.DrawLine(db==0?&zero:&grid,r.X,y,r.GetRight(),y);
         const auto label=std::to_wstring(db);g.DrawString(label.c_str(),-1,&font,PointF(8,y-7),&muted);
     }
-    for(double f:{10.,20.,50.,100.,200.,500.,1000.,2000.,5000.,10000.,20000.}) {
+    constexpr double ticks[]={10.,20.,50.,100.,200.,500.,1000.,2000.,5000.,10000.,20000.};
+    for(double f:ticks) {
         if(f>MaxHz(p)) continue;const REAL x=X(p,r,f);g.DrawLine(&grid,x,r.Y,x,r.GetBottom());
-        const auto label=f>=1000?std::to_wstring(static_cast<int>(f/1000))+L"k":std::to_wstring(static_cast<int>(f));
-        g.DrawString(label.c_str(),-1,&font,PointF(x-9,r.GetBottom()+7),&muted);
     }
     for(int db=0;db>=-100;db-=20) {
         const auto label=std::to_wstring(db);
         g.DrawString(label.c_str(),-1,&font,PointF(r.GetRight()+6,r.Y-r.Height*db/100-7),&muted);
     }
-    g.DrawString(I18n::Text(L"POST-PEQ FFT / dBFS").c_str(),-1,&font,PointF(180,275),&muted);
     // Lowest response layer: FFT, crossover and PEQ are drawn above Loudness.
     // Target response includes the audio filters' headroom trim.
     g.SetClip(r);
@@ -546,12 +571,6 @@ void Paint(Panel& p,HDC dc,int w,int h) {
         g.DrawLines(&cut,cuts[band].data(),720);
     }
     g.ResetClip();
-    for(int band=0;band<3;++band) {
-        if(crossoverBands==0 || (band==1 && crossoverBands==2))continue;
-        SolidBrush legend(cutColors[band]);
-        const wchar_t* names[]={L"LOW",L"MID",L"HIGH"};
-        g.DrawString(I18n::Text(names[band]).c_str(),-1,&font,PointF(370.f+band*48,275),&legend);
-    }
     const auto c=p.settings.Get();
     std::array<Biquad,10> filters;
     for(int i=0;i<10;++i) filters[i].SetEqualizer(p.rate,c.bands[i].frequency,c.bands[i].gainDb,c.bands[i].q,static_cast<int>(c.bands[i].type));
@@ -592,18 +611,38 @@ void Paint(Panel& p,HDC dc,int w,int h) {
         g.DrawLines(&firPen,firCurve.data(),samples);
     }
     g.ResetClip();
+    if(p.showTrace) {
+        const auto& b=c.bands[p.selected];
+        PaintTrace(g,w,p.selected,r,X(p,r,b.frequency),Y(r,b.gainDb));
+    }
+    for(double f:ticks) {
+        if(f>MaxHz(p))continue;
+        const auto label=f>=1000?std::to_wstring(static_cast<int>(f/1000))+L"k":std::to_wstring(static_cast<int>(f));
+        g.DrawString(label.c_str(),-1,&font,PointF(X(p,r,f)-9,r.GetBottom()+7),&muted);
+    }
+    g.DrawString(I18n::Text(L"POST-PEQ FFT / dBFS").c_str(),-1,&font,PointF(180,275),&muted);
+    for(int band=0;band<3;++band) {
+        if(crossoverBands==0 || (band==1 && crossoverBands==2))continue;
+        SolidBrush legend(cutColors[band]);
+        const wchar_t* names[]={L"LOW",L"MID",L"HIGH"};
+        g.DrawString(I18n::Text(names[band]).c_str(),-1,&font,PointF(370.f+band*48,275),&legend);
+    }
     SolidBrush loudnessLegend(loudnessColor);
     g.DrawString(L"Loudness",-1,&font,PointF(526,275),&loudnessLegend);
     if(firActive) {
         SolidBrush firLegend(firColor);
         g.DrawString(L"FIR",-1,&font,PointF(604,275),&firLegend);
     }
-    for(int i=0;i<10;++i) {
+    // Keep the selected node visible when several filters coincide.
+    for(int order=0;order<10;++order) {
+        const int i=(p.selected+1+order)%10;
         const auto& b=c.bands[i];const REAL x=X(p,r,b.frequency),y=Y(r,b.gainDb);
         SolidBrush node(b.enabled?BandColor(i):ThemeInk(255,82,91,105));
         if(i==p.selected) {Pen ring(BandColor(i),1.5f);g.DrawEllipse(&ring,x-10,y-10,20.f,20.f);}
         g.FillEllipse(&node,x-6,y-6,12.f,12.f);
-        const int left=12+(w-24)*i/10,right=12+(w-24)*(i+1)/10;
+    }
+    for(int i=0;i<10;++i) {
+        const int left=CardLeft(w,i),right=CardLeft(w,i+1);
         SolidBrush card(ThemeInk(255,24,29,37));g.FillRectangle(&card,left,290,right-left-8,112);
         Pen stripe(BandColor(i),2);g.DrawLine(&stripe,left,291,right-9,291);
         for(auto [labelText,ypos]: {std::pair{L"Hz",301}, {L"dB",352}, {L"Q",378}})
@@ -720,8 +759,13 @@ LRESULT CALLBACK Proc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
                 const bool checked=SendMessageW(button,BM_GETCHECK,0,0)==BST_CHECKED;
                 SendMessageW(button,BM_SETCHECK,checked?BST_UNCHECKED:BST_CHECKED,0);
             }
-            // Native edits own their caret and repaint while typing. Do not
-            // repaint the panel or publish settings on EN_CHANGE/EN_UPDATE.
+            // Wheel input can select a different band without moving keyboard focus.
+            if(id>=1000 && id<1100 && event==EN_CHANGE && GetFocus()==reinterpret_cast<HWND>(lp)
+               && p->selected!=(id-1000)/10) {
+                p->SelectBand((id-1000)/10);
+                InvalidateRect(h,nullptr,FALSE);
+            }
+            // Leave field validation and publication to Apply or focus loss.
             if((id==Preamp || (id>=1000 && (id-1000)%10>=2)) &&
                 event!=EN_KILLFOCUS && event!=EN_SETFOCUS) return 0;
             if(id==Apply || ((id>=1000 || id==Preamp) && (event==EN_KILLFOCUS || event==CBN_SELCHANGE || event==BN_CLICKED))) {
@@ -760,7 +804,8 @@ LRESULT CALLBACK Proc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
                     Publish(*p,c);p->notice=L"Imported: "+std::filesystem::path(file).filename().wstring();
                 }
             }
-            if(id>=1000 && event==EN_SETFOCUS)p->selected=(id-1000)/10;
+            if(id>=1000 && id<1100 && (event==EN_SETFOCUS || event==BN_CLICKED || event==CBN_SELCHANGE))
+                p->SelectBand((id-1000)/10);
             InvalidateRect(h,nullptr,FALSE);return 0;
         }
         case WM_RBUTTONDOWN: {
@@ -773,7 +818,9 @@ LRESULT CALLBACK Proc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         case WM_CANCELMODE:p->dragging=false;EndQDrag(*p);return 0;
         case WM_LBUTTONDOWN: {
             SetFocus(h);const int hit=Hit(*p,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
-            if(hit>=0){p->selected=hit;p->dragging=true;SetCapture(h);InvalidateRect(h,nullptr,FALSE);}return 0;
+            if(hit>=0){p->SelectBand(hit);p->dragging=true;SetCapture(h);}
+            else p->showTrace=false;
+            InvalidateRect(h,nullptr,FALSE);return 0;
         }
         case WM_MOUSEMOVE:
             if(p->qDragBand>=0 && GetCapture()==h){MoveQDrag(*p,wp);return 0;}
@@ -790,7 +837,7 @@ LRESULT CALLBACK Proc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
             p->dragging=false;if(p->qCapture==h)EndQDrag(*p);return 0;
         case WM_LBUTTONDBLCLK: {
             const int hit=Hit(*p,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
-            if(hit>=0){auto c=p->settings.Get();c.bands[hit].enabled=!c.bands[hit].enabled;Publish(*p,c);}return 0;
+            if(hit>=0){p->SelectBand(hit);auto c=p->settings.Get();c.bands[hit].enabled=!c.bands[hit].enabled;Publish(*p,c);}return 0;
         }
         case WM_MOUSEWHEEL: {
             const POINT screenPoint{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
@@ -800,7 +847,7 @@ LRESULT CALLBACK Proc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
             POINT point{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&point);
             const auto r=Graph(h);if(!r.Contains(static_cast<REAL>(point.x),point.y/VerticalScale(h)))break;
             SetFocus(h); // Finish any edit before changing its value from the graph.
-            const int hit=Hit(*p,point.x,point.y);if(hit>=0)p->selected=hit;
+            const int hit=Hit(*p,point.x,point.y);p->SelectBand(hit>=0?hit:p->selected);
             auto c=p->settings.Get();auto& b=c.bands[p->selected];
             b.q=std::round(std::clamp(b.q*std::pow(1.12,GET_WHEEL_DELTA_WPARAM(wp)/120.0),0.1,30.0)*100)/100;Publish(*p,c);return 0;
         }
