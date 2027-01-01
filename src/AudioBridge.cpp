@@ -9,6 +9,7 @@
 #include <thread>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
+#include <avrt.h>
 #include <wrl/client.h>
 
 
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <iostream>
 #include <iomanip>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -358,6 +360,13 @@ void RunAudioBridge(DSPSettings& settings)
             "Initial render ReleaseBuffer"
         );
     }
+
+    // Keep streaming at normal priority if MMCSS is unavailable.
+    DWORD taskIndex = 0;
+    const std::unique_ptr<void, decltype(&AvRevertMmThreadCharacteristics)> audioTask(
+        AvSetMmThreadCharacteristicsW(L"Audio", &taskIndex),
+        &AvRevertMmThreadCharacteristics
+    );
 
     Check(captureClient->Start(), "Start capture");
 

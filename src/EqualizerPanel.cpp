@@ -15,6 +15,7 @@
 #include <sstream>
 #include <iomanip>
 #include <locale>
+#include <memory>
 
 namespace {
 using namespace Gdiplus;
@@ -58,6 +59,8 @@ struct Panel {
     struct Row { HWND enabled{}, type{}, hz{}, db{}, q{}; };
     std::array<Row, 10> rows;
     SpectrumAnalyzer analyzer;
+    std::unique_ptr<Bitmap> frame;
+    bool moving = false;
     std::array<double,480> spectrumDb{};
     bool spectrumActive=false;
     std::array<double,11> lastCrossover{};
@@ -403,6 +406,7 @@ void UpdateSpectrum(Panel& p) {
     if(clipLit!=p.clipLit) {
         p.clipLit=clipLit;InvalidateRect(p.clipIndicator,nullptr,TRUE);
     }
+    if (p.moving) return;
     const bool active=IsWindowVisible(p.window) && !IsIconic(GetAncestor(p.window,GA_ROOT)) && p.running.load();
     p.spectrum.enabled.store(active,std::memory_order_relaxed);
     const std::array<double,11> crossover={double(p.engine.bands.load()),double(p.engine.crossoverSlope.load()),double(p.engine.lowCrossoverSlope.load()),
@@ -491,8 +495,8 @@ void PaintTrace(Graphics& g,int w,int band,const RectF& graph,REAL x,REAL y) {
     g.Restore(state);
 }
 
-void Paint(Panel& p,HDC dc,int w,int h) {
-    Bitmap bitmap(w,h,PixelFormat32bppPARGB); Graphics g(&bitmap);
+void Paint(Panel& p, Bitmap& bitmap, int w) {
+    Graphics g(&bitmap);
     g.SetSmoothingMode(SmoothingModeAntiAlias); g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
     g.Clear(ThemeInk(255,16,19,25));
     g.ScaleTransform(1,VerticalScale(p.window));
@@ -651,7 +655,6 @@ void Paint(Panel& p,HDC dc,int w,int h) {
     g.DrawString(I18n::Text(p.notice).c_str(),-1,&font,PointF(12,413),&muted);
     const std::wstring rateLabel=std::to_wstring(static_cast<int>(p.rate))+L" Hz  /  +/-18 dB";
     g.DrawString(rateLabel.c_str(),-1,&font,PointF(static_cast<REAL>(w-160),275),&muted);
-    Graphics screen(dc); screen.DrawImage(&bitmap,0,0);
 }
 int Hit(const Panel& p,int x,int y) {
     const float logicalY=y/VerticalScale(p.window);
@@ -718,7 +721,17 @@ LRESULT CALLBACK Proc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         case WM_ERASEBKGND:return 1;
         case WM_PAINT: {
             PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);RECT r{};GetClientRect(h,&r);
-            if(r.right>0&&r.bottom>0)Paint(*p,dc,r.right,r.bottom);EndPaint(h,&ps);return 0;
+            if (r.right > 0 && r.bottom > 0) {
+                const bool resized = !p->frame || p->frame->GetWidth() != static_cast<UINT>(r.right)
+                    || p->frame->GetHeight() != static_cast<UINT>(r.bottom);
+                if (resized)
+                    p->frame = std::make_unique<Bitmap>(r.right, r.bottom, PixelFormat32bppPARGB);
+                // A move can expose the panel repeatedly without changing its contents.
+                if (!p->moving || resized) Paint(*p, *p->frame, r.right);
+                Graphics screen(dc);
+                screen.DrawImage(p->frame.get(), 0, 0);
+            }
+            EndPaint(h,&ps);return 0;
         }
         case WM_DRAWITEM: {
             const auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);
@@ -880,4 +893,19 @@ HWND CreateEqualizerPanel(HWND owner,DSPSettings& settings,const std::wstring& p
 void SetEqualizerSampleRate(HWND panel,double rate) {
     auto* p=reinterpret_cast<Panel*>(GetWindowLongPtrW(panel,GWLP_USERDATA));
     if(p && rate>=1000 && p->rate!=rate){p->rate=rate;InvalidateRect(panel,nullptr,FALSE);}
+}
+void SetEqualizerMoveSize(HWND panel, bool moving) {
+    auto* p = reinterpret_cast<Panel*>(GetWindowLongPtrW(panel, GWLP_USERDATA));
+    if (!p || p->moving == moving) return;
+    p->moving = moving;
+    if (moving) {
+        p->spectrum.enabled.store(false, std::memory_order_relaxed);
+    } else {
+        // Start a fresh FFT window so samples across the pause are never joined.
+        p->spectrum.Discard();
+        p->analyzer.Clear();
+        p->lastSpectrum = 0;
+        p->spectrumActive = false;
+        InvalidateRect(panel, nullptr, FALSE);
+    }
 }

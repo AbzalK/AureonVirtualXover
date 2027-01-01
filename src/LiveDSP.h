@@ -27,5 +27,7 @@ private:
     int fadeSamples_, fadePosition_;
     double smooth_;
     std::array<double,3> gains_{};
+    std::array<double, 3> targetDb_{};
+    std::array<double, 3> targetGains_{1.0, 1.0, 1.0};
     void UpdateFilters();
 };

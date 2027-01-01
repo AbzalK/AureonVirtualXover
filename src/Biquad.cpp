@@ -81,7 +81,7 @@ void Biquad::SetHighPass(
     const double a1 = -2.0 * cosine;
     const double a2 = 1.0 - alpha;
 
-    const double oldZ1=z1_,oldZ2=z2_;
+    const auto oldZ1=z1_,oldZ2=z2_;
     Configure(b0, b1, b2, a0, a1, a2);
     if(preserveState){z1_=oldZ1;z2_=oldZ2;}
 }
@@ -105,28 +105,23 @@ void Biquad::SetEqualizer(double rate, double frequency, double gainDb, double q
 
 double Biquad::Process(double input)
 {
-    // Transposed Direct Form II.
-    const double x = input;
+    return ProcessChannel(input, z1_[0], z2_[0]);
+}
 
-    const double output = b0_ * x + z1_;
-
-    z1_ = b1_ * x - a1_ * output + z2_;
-    z2_ = b2_ * x - a2_ * output;
-
-    // Suppress very small denormal values.
-    if (std::abs(z1_) < 1e-30)
-        z1_ = 0.0;
-
-    if (std::abs(z2_) < 1e-30)
-        z2_ = 0.0;
-
+double Biquad::ProcessChannel(double input, double& z1, double& z2) const
+{
+    const double output = b0_ * input + z1;
+    z1 = b1_ * input - a1_ * output + z2;
+    z2 = b2_ * input - a2_ * output;
+    if (std::abs(z1) < 1e-30) z1 = 0.0;
+    if (std::abs(z2) < 1e-30) z2 = 0.0;
     return output;
 }
 
 void Biquad::Reset()
 {
-    z1_ = 0.0;
-    z2_ = 0.0;
+    z1_ = {};
+    z2_ = {};
 }
 
 double Biquad::Magnitude(double rate, double frequency) const {

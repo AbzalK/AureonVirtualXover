@@ -11,19 +11,43 @@ namespace Fir {
 namespace {
 using Complex=std::complex<double>;
 constexpr size_t MaxTaps=131072;
+// The streaming FFT always uses the same size. Prepare both directions when
+// the first filter partition is built, before the audio loop starts.
+std::vector<Complex> MakePhases(size_t size, bool inverse) {
+    std::vector<Complex> phases(size - 1);
+    for (size_t length = 2; length <= size; length *= 2) {
+        const size_t half = length / 2;
+        const auto step = std::polar(1.0, (inverse ? 2 : -2) * std::numbers::pi / length);
+        Complex phase = 1;
+        for (size_t j = 0; j < half; ++j) {
+            phases[half - 1 + j] = phase;
+            phase *= step;
+        }
+    }
+    return phases;
+}
+
 void FFT(std::vector<Complex>& a, bool inverse=false) {
     const size_t n=a.size();
+    constexpr size_t blockSize = 2 * Convolver::Block;
+    static const auto forward = MakePhases(blockSize, false);
+    static const auto backward = MakePhases(blockSize, true);
+    // Other transform sizes occur only in offline measurement and plotting.
+    std::vector<Complex> offline;
+    if (n != blockSize) offline = MakePhases(n, inverse);
+    const auto& phases = n == blockSize ? (inverse ? backward : forward) : offline;
     for(size_t i=1,j=0;i<n;++i) {
         size_t bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
         if(i<j)std::swap(a[i],a[j]);
     }
     for(size_t length=2;length<=n;length*=2) {
-        const auto step=std::polar(1.0,(inverse?2:-2)*std::numbers::pi/length);
-        for(size_t base=0;base<n;base+=length) {
-            Complex phase=1;
-            for(size_t j=0;j<length/2;++j) {
-                const auto x=a[base+j],y=a[base+j+length/2]*phase;
-                a[base+j]=x+y;a[base+j+length/2]=x-y;phase*=step;
+        const size_t half = length / 2;
+        for (size_t base = 0; base < n; base += length) {
+            for (size_t j = 0; j < half; ++j) {
+                const auto x = a[base + j];
+                const auto y = a[base + j + half] * phases[half - 1 + j];
+                a[base + j] = x + y;
+                a[base + j + half] = x - y;
             }
         }
     }

@@ -78,7 +78,12 @@ std::array<double,6> LiveDSP::Process(double l, double r) {
     for (int b=0;b<3;++b) {
         const auto delayed=delays_[b].Process(out[b*2],out[b*2+1],settings_.delayMs[b].load());
         out[b*2]=delayed[0];out[b*2+1]=delayed[1];
-        const double target = mute[b] ? 0.0 : Linear(std::clamp(db[b],-12.0,0.0));
+        const double clampedDb = std::clamp(db[b], -12.0, 0.0);
+        if (clampedDb != targetDb_[b]) {
+            targetDb_[b] = clampedDb;
+            targetGains_[b] = Linear(clampedDb);
+        }
+        const double target = mute[b] ? 0.0 : targetGains_[b];
         gains_[b] = smooth_*gains_[b] + (1-smooth_)*target;
         out[b*2] *= gains_[b]; out[b*2+1] *= gains_[b];
     }

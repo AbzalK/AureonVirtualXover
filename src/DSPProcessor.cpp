@@ -11,23 +11,21 @@ void DSPProcessor::Configure(double rate, double low, double high, int bands,int
         (lowSlope<12 || lowSlope>48 || lowSlope%12!=0) || (slope<12 || slope>48 || slope%12!=0) || (bands != 2 && !HasMidOutput(bands)) || (HasMidOutput(bands) && low >= high))
         throw std::invalid_argument("Invalid crossover configuration");
     bands_ = bands;slope_=slope;lowSlope_=lowSlope;
-    for (int c=0; c<2; ++c) {
-        const double lowCut = HasMidOutput(bands) ? low : high;
-        low_[c].Configure(rate,lowCut,false,HasMidOutput(bands)?lowSlope:slope);
-        midHighPass_[c].Configure(rate,low,true,lowSlope);
-        midLowPass_[c].Configure(rate,high,false,slope);
-        high_[c].Configure(rate,high,true,slope);
-    }
+    const double lowCut = HasMidOutput(bands) ? low : high;
+    low_.Configure(rate, lowCut, false, HasMidOutput(bands) ? lowSlope : slope);
+    midHighPass_.Configure(rate, low, true, lowSlope);
+    midLowPass_.Configure(rate, high, false, slope);
+    high_.Configure(rate, high, true, slope);
 }
 std::array<double, 6> DSPProcessor::Process(double l, double r) {
-    const double in[2] = {l,r};
-    std::array<double,6> out{};
-    for (int c=0;c<2;++c) {
-        out[c] = low_[c].Process(in[c]);
-        if (HasMidOutput(bands_)) out[2+c] = midLowPass_[c].Process(
-            bands_==TwoAndHalfWay ? in[c] : midHighPass_[c].Process(in[c]));
-        out[4+c] = high_[c].Process(in[c]);
+    const std::array<double, 2> input{l, r};
+    const auto low = low_.Process(input);
+    std::array<double, 2> mid{};
+    if (HasMidOutput(bands_)) {
+        mid = midLowPass_.Process(bands_ == TwoAndHalfWay ? input : midHighPass_.Process(input));
     }
+    const auto high = high_.Process(input);
+    std::array<double, 6> out{low[0], low[1], mid[0], mid[1], high[0], high[1]};
     // Propagate each LR junction's polarity correction through the upper branches.
     const bool invertMid=bands_==3 && lowSlope_%24==12;
     const bool invertHigh=invertMid != (slope_%24==12);
@@ -51,6 +49,6 @@ void DSPProcessor::Chain::Configure(double rate,double cutoff,bool high,int slop
 
 }
 std::array<double,3> DSPProcessor::Magnitudes(double rate,double hz) const {
-    return {low_[0].Magnitude(rate,hz),HasMidOutput(bands_)?(bands_==TwoAndHalfWay?1:midHighPass_[0].Magnitude(rate,hz))*midLowPass_[0].Magnitude(rate,hz):0,
-        high_[0].Magnitude(rate,hz)};
+    return {low_.Magnitude(rate,hz),HasMidOutput(bands_)?(bands_==TwoAndHalfWay?1:midHighPass_.Magnitude(rate,hz))*midLowPass_.Magnitude(rate,hz):0,
+        high_.Magnitude(rate,hz)};
 }

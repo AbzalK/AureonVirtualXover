@@ -112,20 +112,17 @@ void ParametricEQ::Configure(double rate, const EQConfig& c) {
         throw std::invalid_argument("Invalid EQ configuration: " + error);
     config_ = c;
     preamp_ = std::pow(10.0, c.preampDb / 20.0);
-    for (auto& channel : filters_)
-        for (size_t i = 0; i < channel.size(); ++i) {
-            const auto& b = c.bands[i];
-            channel[i].SetEqualizer(rate, b.frequency, b.gainDb, b.q, static_cast<int>(b.type));
-        }
+    for (size_t i = 0; i < filters_.size(); ++i) {
+        const auto& b = c.bands[i];
+        filters_[i].SetEqualizer(rate, b.frequency, b.gainDb, b.q, static_cast<int>(b.type));
+    }
 }
 std::array<double, 2> ParametricEQ::Process(double l, double r) {
     std::array<double, 2> out{l, r};
     if (!config_.enabled) return out;
-    for (size_t c = 0; c < 2; ++c) {
-        out[c] *= preamp_;
-        for (size_t i = 0; i < 10; ++i)
-            if (config_.bands[i].enabled) out[c] = filters_[c][i].Process(out[c]);
-    }
+    out = {l * preamp_, r * preamp_};
+    for (size_t i = 0; i < filters_.size(); ++i)
+        if (config_.bands[i].enabled) out = filters_[i].ProcessStereo(out);
     return out;
 }
 LiveEQ::LiveEQ(EQSettings& settings, double rate) : settings_(settings), rate_(rate), target_(settings.AudioSnapshot()),

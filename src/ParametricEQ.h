@@ -47,7 +47,7 @@ public:
 private:
     EQConfig config_;
     double preamp_ = 1.0;
-    std::array<std::array<Biquad, 10>, 2> filters_;
+    std::array<Biquad, 10> filters_;
 };
 
 class LiveEQ {

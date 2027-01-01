@@ -1249,6 +1249,12 @@ namespace
             return 0;
         }
 
+        case WM_ENTERSIZEMOVE:
+        case WM_EXITSIZEMOVE:
+            if (s && s->equalizerPanel)
+                SetEqualizerMoveSize(s->equalizerPanel, msg == WM_ENTERSIZEMOVE);
+            break;
+
         case WM_SIZE:
             if(s && !s->initializing && wp==SIZE_MINIMIZED) HideToTray(hwnd,*s);
             if(s && !s->initializing && wp != SIZE_MINIMIZED) LayoutStudio(hwnd,*s);

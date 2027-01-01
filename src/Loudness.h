@@ -19,21 +19,20 @@ inline double LoudnessAmount(const LoudnessSettings& s) {
 class Loudness {
 public:
     struct Response {
-        std::array<Biquad,2> bass,treble;
+        Biquad bass, treble;
         double trim=1;
         void Configure(double rate,double amount) {
-            for(int c=0;c<2;++c) {
-                bass[c].SetEqualizer(rate,120,12*amount,0.7071067811865476,1);
-                treble[c].SetEqualizer(rate,4000,4*amount,0.7071067811865476,2);
-            }
+            bass.SetEqualizer(rate,120,12*amount,0.7071067811865476,1);
+            treble.SetEqualizer(rate,4000,4*amount,0.7071067811865476,2);
             // Reserve the sum of both shelf boosts; does not cure upstream PEQ overload.
             trim=std::pow(10.0,-16*amount/20);
         }
         std::array<double,2> Process(double l,double r) {
-            return {treble[0].Process(bass[0].Process(l))*trim,treble[1].Process(bass[1].Process(r))*trim};
+            const auto out = treble.ProcessStereo(bass.ProcessStereo({l, r}));
+            return {out[0] * trim, out[1] * trim};
         }
         double Magnitude(double rate,double hz) const {
-            return bass[0].Magnitude(rate,hz)*treble[0].Magnitude(rate,hz)*trim;
+            return bass.Magnitude(rate,hz)*treble.Magnitude(rate,hz)*trim;
         }
     };
 private:

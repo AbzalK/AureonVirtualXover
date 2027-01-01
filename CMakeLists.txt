@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(UniversalAudioDSP
-    VERSION 0.4.2
+    VERSION 0.4.3
     LANGUAGES CXX RC
 )
 
@@ -54,6 +54,7 @@ target_link_libraries(UniversalAudioDSP PRIVATE
     uuid
     propsys
     advapi32
+    avrt
 )
 
 if(MSVC)

@@ -8,3 +8,4 @@
 struct DSPSettings;
 HWND CreateEqualizerPanel(HWND owner, DSPSettings& settings, const std::wstring& configPath);
 void SetEqualizerSampleRate(HWND panel, double rate);
+void SetEqualizerMoveSize(HWND panel, bool moving);
